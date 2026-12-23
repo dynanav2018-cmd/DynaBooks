@@ -5,6 +5,7 @@ setlocal enabledelayedexpansion
 set "APP_NAME=DynaBooks"
 set "FOLDER_NAME=DynaBooks"
 set "EXE_NAME=DynaBooks.exe"
+set "TIER="
 
 set "CFG=%~dp0build_config.json"
 if exist "!CFG!" (
@@ -14,10 +15,27 @@ if exist "!CFG!" (
     for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "try { (Get-Content '!CFG!' | ConvertFrom-Json).dist_folder } catch {}"`) do (
         if not "%%V"=="" set "FOLDER_NAME=%%V"
     )
+    for /f "usebackq delims=" %%V in (`powershell -NoProfile -Command "try { (Get-Content '!CFG!' | ConvertFrom-Json).tier } catch {}"`) do (
+        if not "%%V"=="" set "TIER=%%V"
+    )
 )
 
 :: Derive EXE name: replace spaces with hyphens to match PyInstaller output
 set "EXE_NAME=!APP_NAME: =-!.exe"
+
+:: EXE in this installer folder; packages that ship it as DynaBooks.exe work too
+set "SRC_EXE=!EXE_NAME!"
+if not exist "%~dp0!SRC_EXE!" if exist "%~dp0DynaBooks.exe" set "SRC_EXE=DynaBooks.exe"
+
+:: Light installs with the original layout (Dropbox\DynaBooks\DynaBooks.exe and a
+:: "DynaBooks" shortcut) so existing installs and their data folder are updated
+:: in place.  Other tiers install side by side in their own folder.
+set "SHORTCUT_NAME=!APP_NAME!"
+if /I "!TIER!"=="Light" (
+    set "FOLDER_NAME=DynaBooks"
+    set "EXE_NAME=DynaBooks.exe"
+    set "SHORTCUT_NAME=DynaBooks"
+)
 
 title !APP_NAME! Installer
 
@@ -82,10 +100,10 @@ set "SOURCE=%~dp0"
 :: Remove trailing backslash
 if "!SOURCE:~-1!"=="\" set "SOURCE=!SOURCE:~0,-1!"
 
-if not exist "!SOURCE!\!EXE_NAME!" (
+if not exist "!SOURCE!\!SRC_EXE!" (
     echo.
-    echo  ERROR: Cannot find !EXE_NAME! in the installer directory.
-    echo  Make sure this installer is in the same folder as !EXE_NAME!.
+    echo  ERROR: Cannot find !SRC_EXE! in the installer directory.
+    echo  Make sure this installer is in the same folder as !SRC_EXE!.
     pause
     goto :eof
 )
@@ -98,7 +116,7 @@ echo.
 echo  Copying application files...
 
 :: Copy EXE
-copy /Y "!SOURCE!\!EXE_NAME!" "!INSTALL_DIR!\" >nul
+copy /Y "!SOURCE!\!SRC_EXE!" "!INSTALL_DIR!\!EXE_NAME!" >nul
 if errorlevel 1 (
     echo  ERROR: Could not copy !EXE_NAME!
     echo  Make sure !APP_NAME! is not currently running.
@@ -137,7 +155,7 @@ if not exist "!INSTALL_DIR!\data" (
 echo  Creating desktop shortcut...
 powershell -NoProfile -Command ^
     "$ws = New-Object -ComObject WScript.Shell;" ^
-    "$sc = $ws.CreateShortcut([System.IO.Path]::Combine($env:USERPROFILE, 'Desktop', '!APP_NAME!.lnk'));" ^
+    "$sc = $ws.CreateShortcut([System.IO.Path]::Combine($env:USERPROFILE, 'Desktop', '!SHORTCUT_NAME!.lnk'));" ^
     "$sc.TargetPath = '!INSTALL_DIR!\!EXE_NAME!';" ^
     "$sc.WorkingDirectory = '!INSTALL_DIR!';" ^
     "$sc.Description = '!APP_NAME! Accounting';" ^
@@ -150,7 +168,7 @@ echo       Installation Complete!
 echo  ========================================
 echo.
 echo  Installed to: !INSTALL_DIR!
-echo  Desktop shortcut: !APP_NAME!.lnk
+echo  Desktop shortcut: !SHORTCUT_NAME!.lnk
 echo.
 echo  A default company "My Company" has been
 echo  created. Go to Settings to rename it.
