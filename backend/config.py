@@ -48,3 +48,7 @@ def make_session():
     if entity:
         session.entity = entity
     return session
+
+
+# Fiscal-year fixes for python-accounting (must follow configure_database)
+import backend.fiscal_periods  # noqa: E402,F401

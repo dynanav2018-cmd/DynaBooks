@@ -14,6 +14,32 @@ const months = [
   'July', 'August', 'September', 'October', 'November', 'December',
 ]
 
+// Fiscal years are labelled by the calendar year they start in.
+function currentFiscalYear(yearStart) {
+  const today = new Date()
+  return today.getMonth() + 1 >= yearStart ? today.getFullYear() : today.getFullYear() - 1
+}
+
+function emptyForm() {
+  return { name: '', year_start: '1', start_year: String(currentFiscalYear(1)), locale: 'en_CA' }
+}
+
+// Current fiscal year plus next, back ten years for companies converting books.
+function startYearOptions(yearStart) {
+  const current = currentFiscalYear(yearStart)
+  const years = []
+  for (let y = current + 1; y >= current - 10; y--) years.push(y)
+  return years
+}
+
+function fiscalYearRange(yearStart, startYear) {
+  const start = new Date(startYear, yearStart - 1, 1)
+  const end = new Date(startYear + 1, yearStart - 1, 0)
+  const priorEnd = new Date(startYear, yearStart - 1, 0)
+  const fmt = (d) => d.toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' })
+  return { start: fmt(start), end: fmt(end), priorEnd: fmt(priorEnd) }
+}
+
 export default function CompanySelector() {
   const { data: companies, loading, refetch } = useApi(fetchCompanies)
   const { setCompany } = useCompany()
@@ -21,7 +47,7 @@ export default function CompanySelector() {
   const toast = useToast()
 
   const [modalOpen, setModalOpen] = useState(false)
-  const [form, setForm] = useState({ name: '', year_start: '1', locale: 'en_CA' })
+  const [form, setForm] = useState(emptyForm)
   const [creating, setCreating] = useState(false)
 
   const handleSelect = (company) => {
@@ -36,11 +62,12 @@ export default function CompanySelector() {
       const newCompany = await createCompanyApi({
         name: form.name,
         year_start: parseInt(form.year_start),
+        start_year: parseInt(form.start_year),
         locale: form.locale,
       })
       toast.success(`Company "${newCompany.name}" created`)
       setModalOpen(false)
-      setForm({ name: '', year_start: '1', locale: 'en_CA' })
+      setForm(emptyForm())
       refetch()
     } catch (err) {
       toast.error(err.message)
@@ -68,7 +95,9 @@ export default function CompanySelector() {
             >
               <div className="font-semibold text-gray-800">{c.name}</div>
               <div className="text-xs text-gray-500 mt-1">
-                Fiscal year starts {months[(c.year_start || 1) - 1]} &middot; {c.locale}
+                Fiscal year starts {months[(c.year_start || 1) - 1]}
+                {c.start_year ? <> &middot; Books from {months[(c.year_start || 1) - 1].slice(0, 3)} {c.start_year}</> : null}
+                {' '}&middot; {c.locale}
               </div>
             </button>
           ))}
@@ -89,11 +118,34 @@ export default function CompanySelector() {
               />
             </FormField>
             <FormField label="Fiscal Year Start">
-              <Select value={form.year_start} onChange={(e) => setForm({ ...form, year_start: e.target.value })}>
-                {months.map((m, i) => (
-                  <option key={i + 1} value={i + 1}>{m}</option>
-                ))}
-              </Select>
+              <div className="flex gap-3">
+                <Select
+                  value={form.year_start}
+                  onChange={(e) => setForm({
+                    ...form,
+                    year_start: e.target.value,
+                    start_year: String(currentFiscalYear(parseInt(e.target.value))),
+                  })}
+                >
+                  {months.map((m, i) => (
+                    <option key={i + 1} value={i + 1}>{m}</option>
+                  ))}
+                </Select>
+                <Select value={form.start_year} onChange={(e) => setForm({ ...form, start_year: e.target.value })}>
+                  {startYearOptions(parseInt(form.year_start)).map((y) => (
+                    <option key={y} value={y}>{y}</option>
+                  ))}
+                </Select>
+              </div>
+              {(() => {
+                const r = fiscalYearRange(parseInt(form.year_start), parseInt(form.start_year))
+                return (
+                  <p className="text-xs text-gray-500 mt-1">
+                    First fiscal year: {r.start} &ndash; {r.end}. Enter opening balances
+                    from the {r.priorEnd} trial balance as a journal dated {r.start}.
+                  </p>
+                )
+              })()}
             </FormField>
             <FormField label="Locale">
               <Input

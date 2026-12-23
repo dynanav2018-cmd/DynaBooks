@@ -28,7 +28,11 @@ _CLOSABLE_TYPES = _REVENUE_TYPES | _EXPENSE_TYPES
 
 
 def _current_period(session):
-    """Return the current open or adjusting reporting period."""
+    """Return the earliest reporting period that has not been closed.
+
+    Years are closed in order, so a company catching up on prior years
+    closes the oldest open year first.
+    """
     entity = session.entity
     period = (
         session.query(ReportingPeriod)
@@ -39,7 +43,7 @@ def _current_period(session):
                 ReportingPeriod.Status.ADJUSTING,
             ]),
         )
-        .order_by(ReportingPeriod.calendar_year.desc())
+        .order_by(ReportingPeriod.calendar_year)
         .first()
     )
     return period
@@ -95,7 +99,7 @@ def preview_closing(session):
     )
 
     for acct in all_accounts:
-        balance = acct.closing_balance(session)
+        balance = acct.closing_balance(session, end)
         if balance and balance != Decimal(0):
             acct_type_str = acct.account_type.name
             is_revenue = acct.account_type in _REVENUE_TYPES
@@ -161,7 +165,7 @@ def perform_closing(session):
 
     entries_created = 0
     for acct in all_accounts:
-        balance = acct.closing_balance(session)
+        balance = acct.closing_balance(session, end)
         if not balance or balance == Decimal(0):
             continue
 

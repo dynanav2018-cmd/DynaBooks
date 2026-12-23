@@ -57,8 +57,17 @@ def get_company(slug):
     return None
 
 
-def create_company(name, year_start=1, locale="en_CA"):
+def create_company(name, year_start=1, locale="en_CA", start_year=None):
     """Create a new company with its own database.
+
+    Args:
+        name: Company name.
+        year_start: Month (1-12) the fiscal year starts.
+        locale: Locale code.
+        start_year: Calendar year in which the company's first fiscal year in
+            DynaBooks starts (e.g. 2025 for books starting Oct 1, 2025).
+            Defaults to the current fiscal year.  Reporting periods are created
+            for every fiscal year from this one through the current one.
 
     Returns the new company dict.
     """
@@ -117,6 +126,8 @@ def create_company(name, year_start=1, locale="en_CA"):
         accounts_by_name[acct_name] = account
     session.commit()
 
+    start_year = _create_reporting_periods(session, start_year)
+
     gst_account = accounts_by_name["GST/HST Payable"]
     gst = Tax(
         name="GST", code="GST", rate=5,
@@ -134,6 +145,7 @@ def create_company(name, year_start=1, locale="en_CA"):
         "slug": slug,
         "name": name,
         "year_start": year_start,
+        "start_year": start_year,
         "locale": locale,
         "created": datetime.now().isoformat(),
     }
@@ -141,6 +153,38 @@ def create_company(name, year_start=1, locale="en_CA"):
     _save_registry(registry)
 
     return company
+
+
+def _create_reporting_periods(session, start_year=None):
+    """Create a reporting period for each fiscal year from start_year onward.
+
+    The current fiscal year's period always exists (the library creates it).
+    Periods are numbered in date order, so the first fiscal year is period 1.
+    Returns the first fiscal year.
+    """
+    from python_accounting.models import ReportingPeriod
+    from backend.fiscal_periods import ensure_reporting_period, fiscal_year
+
+    current = fiscal_year(session.entity)
+    start_year = int(start_year) if start_year else current
+    for year in range(min(start_year, current), max(start_year, current) + 1):
+        ensure_reporting_period(session, year)
+    session.flush()
+
+    periods = (
+        session.query(ReportingPeriod)
+        .filter(ReportingPeriod.entity_id == session.entity.id)
+        .order_by(ReportingPeriod.calendar_year)
+        .all()
+    )
+    # Two passes to avoid tripping the unique (period_count, entity) constraint
+    for i, period in enumerate(periods, start=1):
+        period.period_count = 1000 + i
+    session.flush()
+    for i, period in enumerate(periods, start=1):
+        period.period_count = i
+    session.commit()
+    return start_year
 
 
 def _is_default_company(slug):

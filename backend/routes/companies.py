@@ -21,9 +21,12 @@ def create():
     name = data["name"]
     year_start = data.get("year_start", 1)
     locale = data.get("locale", "en_CA")
+    start_year = data.get("start_year")
 
     try:
-        company = create_company(name, year_start=year_start, locale=locale)
+        company = create_company(
+            name, year_start=year_start, locale=locale, start_year=start_year,
+        )
         return jsonify(company), 201
     except Exception as e:
         return jsonify(error=str(e)), 500
